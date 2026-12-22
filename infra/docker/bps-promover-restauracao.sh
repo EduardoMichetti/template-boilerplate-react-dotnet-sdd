@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Promove o banco de preparo <BANCO_APP>_restauracao a <BANCO_APP> depois de validar o alvo
-#.
+# Promove o banco de preparo <BANCO_APP>_restauracao a <BANCO_APP> depois de validar o alvo.
 #
 # Uso, como superusuário dentro do container PostgreSQL de destino:
 #   docker exec <container> bps-promover-restauracao.sh <IdTenant> <IdAmbiente> [--substituir]

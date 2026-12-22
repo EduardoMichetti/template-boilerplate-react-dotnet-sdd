@@ -64,4 +64,4 @@ Cadastro público, recuperação de senha por e-mail, SSO e MFA, multi-tenant em
 
 ## Licença, segurança e manutenção
 
-Licença [MIT](LICENSE). Vulnerabilidades: veja a [política de segurança](SECURITY.md). O projeto é mantido sem compromisso de aceitar contribuições.
+Licença [MIT](LICENSE). O modelo não aceita pull requests nem issues externas; vulnerabilidades seguem a [política de segurança](SECURITY.md).

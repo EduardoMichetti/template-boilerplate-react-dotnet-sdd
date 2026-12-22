@@ -65,8 +65,7 @@ export interface PropriedadesPasso {
 }
 
 /**
- * Corpo de um passo: foco no primeiro campo ao abrir, ou em "Voltar" quando não há campo
- *.
+ * Corpo de um passo: foco no primeiro campo ao abrir, ou em "Voltar" quando não há campo.
  */
 function Passo({
     voltar,

@@ -387,6 +387,9 @@ promover "$ID_TENANT_A" "$ID_AMBIENTE_A"
 [ "$(sql "$DESTINO" postgres "$BANCO" 'SELECT count(*) FROM access.usuarios')" = "$CONTAS_ORIGEM" ] || falhar "DADOS_DIVERGENTES_APOS_PROMOCAO"
 ok "promovida com a identidade de A"
 conferir_privilegios "promoção"
+# O banco anterior criado agora tem o horário em segundos, e o script confere a colisão de nome antes
+# de olhar o destino: sem esperar 1 s, 4c ou 4e podem cair em ANTERIOR_EXISTENTE no mesmo segundo.
+sleep 1
 
 # 4c. Destino com tabelas sem --substituir: recusado.
 preparar_e_restaurar
@@ -416,8 +419,6 @@ anteriores() {
   sql "$DESTINO" postgres postgres \
     "SELECT datname FROM pg_database WHERE datname ~ '^${BANCO}_anterior_[0-9]{8}T[0-9]{6}Z\$' ORDER BY datname"
 }
-# A promoção de 4b já criou um banco anterior com o horário em segundos; esperar 1 s evita colisão de nome.
-sleep 1
 ANTERIORES_ANTES="$(anteriores)"
 promover "$ID_TENANT_A" "$ID_AMBIENTE_A" --substituir
 [ "$CODIGO_PROMOCAO" -eq 0 ] || falhar "SUBSTITUICAO_RECUSADA"

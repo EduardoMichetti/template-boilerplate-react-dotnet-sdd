@@ -161,7 +161,7 @@ A fundação armazena somente dois campos pessoais por conta (Constituição VI)
 
 Ambos os workflows disparam em pull request para `main` e, no push para `main`, são chamados por `publicacao-imagens.yml`; ações fixadas por SHA e `permissions: contents: read`.
 
-[.github/workflows/publicacao-imagens.yml](../.github/workflows/publicacao-imagens.yml) roda no push para `main` (alterações de `backend/**`, `frontend/**`, `infra/**`, workflows e arquivos de build): chama os dois CIs e, só com ambos verdes, publica as quatro imagens no GHCR (`packages: write` apenas nesse job). Mudanças só em `docs/**` ou `specs/**` não disparam nenhum workflow e não geram imagem nova.
+[.github/workflows/publicacao-imagens.yml](../.github/workflows/publicacao-imagens.yml) roda no push para `main` (alterações de `backend/**`, `frontend/**`, `infra/**`, workflows e arquivos de build): chama os dois CIs e, só com ambos verdes, publica as quatro imagens no GHCR (`packages: write` apenas nesse job). A variável de repositório `DESATIVAR_PUBLICACAO_IMAGENS` = `true` desliga só a publicação, mantendo os CIs; é como o modelo público roda, sem acesso de escrita aos pacotes do dono. Mudanças só em `docs/**` ou `specs/**` não disparam nenhum workflow e não geram imagem nova.
 
 Pull requests seguem [.github/pull_request_template.md](../.github/pull_request_template.md) (objetivo, riscos, evidências, documentação, contratos, tenants, dependências e critérios de qualidade).
 
