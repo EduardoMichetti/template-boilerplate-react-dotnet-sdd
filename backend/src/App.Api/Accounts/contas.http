@@ -1,0 +1,105 @@
+# Rotas de contas e perfis (contrato 2.5.0). Antes: entrar pela interface ou por POST /api/v1/sessions e obter o
+# token CSRF em GET /api/v1/antiforgery-token. O cookie de sessão fica com o cliente HTTP; nada de cookie, token,
+# senha real ou domínio real neste arquivo.
+
+@base = http://localhost:8080
+@tenantId = 00000000-0000-0000-0000-000000000000
+@csrf =
+@senha =
+@idConta = 00000000-0000-0000-0000-000000000000
+
+### Perfis com as permissões efetivas e se a conta autenticada pode atribuí-los
+GET {{base}}/api/v1/profiles
+X-Tenant-Id: {{tenantId}}
+
+### Lista: busca, filtros, ordem e página
+GET {{base}}/api/v1/accounts?search=ana&status=active&profile=usuario&lastAccess=over30&sort=name&page=1&pageSize=20
+X-Tenant-Id: {{tenantId}}
+
+### Detalhe com as ações disponíveis
+GET {{base}}/api/v1/accounts/{{idConta}}
+X-Tenant-Id: {{tenantId}}
+
+### Criar com senha provisória
+POST {{base}}/api/v1/accounts
+X-Tenant-Id: {{tenantId}}
+X-CSRF-TOKEN: {{csrf}}
+Content-Type: application/json
+
+{
+  "displayName": "Pessoa Exemplo",
+  "email": "pessoa.exemplo@exemplo.test",
+  "profile": "usuario",
+  "password": "{{senha}}"
+}
+
+### Corrigir nome e e-mail (antes do primeiro acesso)
+PATCH {{base}}/api/v1/accounts/{{idConta}}
+X-Tenant-Id: {{tenantId}}
+X-CSRF-TOKEN: {{csrf}}
+Content-Type: application/json
+
+{
+  "displayName": "Pessoa Exemplo Corrigida",
+  "email": "pessoa.corrigida@exemplo.test"
+}
+
+### Trocar o perfil
+POST {{base}}/api/v1/accounts/{{idConta}}/change-profile
+X-Tenant-Id: {{tenantId}}
+X-CSRF-TOKEN: {{csrf}}
+Content-Type: application/json
+
+{
+  "profile": "administrador"
+}
+
+### Bloquear (dismissal, leave, suspectedMisuse ou other)
+POST {{base}}/api/v1/accounts/{{idConta}}/block
+X-Tenant-Id: {{tenantId}}
+X-CSRF-TOKEN: {{csrf}}
+Content-Type: application/json
+
+{
+  "reason": "leave"
+}
+
+### Desbloquear
+POST {{base}}/api/v1/accounts/{{idConta}}/unblock
+X-Tenant-Id: {{tenantId}}
+X-CSRF-TOKEN: {{csrf}}
+
+### Desativar
+POST {{base}}/api/v1/accounts/{{idConta}}/deactivate
+X-Tenant-Id: {{tenantId}}
+X-CSRF-TOKEN: {{csrf}}
+Content-Type: application/json
+
+{
+  "reason": "dismissal"
+}
+
+### Reativar com senha provisória nova
+POST {{base}}/api/v1/accounts/{{idConta}}/reactivate
+X-Tenant-Id: {{tenantId}}
+X-CSRF-TOKEN: {{csrf}}
+Content-Type: application/json
+
+{
+  "password": "{{senha}}"
+}
+
+### Redefinir a senha (provisória)
+POST {{base}}/api/v1/accounts/{{idConta}}/reset-password
+X-Tenant-Id: {{tenantId}}
+X-CSRF-TOKEN: {{csrf}}
+Content-Type: application/json
+
+{
+  "password": "{{senha}}"
+}
+
+### Encerrar as sessões
+POST {{base}}/api/v1/accounts/{{idConta}}/end-sessions
+X-Tenant-Id: {{tenantId}}
+X-CSRF-TOKEN: {{csrf}}

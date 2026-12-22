@@ -1,0 +1,158 @@
+# Compose de publicação de UMA empresa no Dokploy (homologação).
+#
+# Conteúdo do serviço Docker Compose do tipo Raw (<projeto>-a, <projeto>-b), copiado do commit da versão
+# publicada. Regras verificadas no Backend CI: só `image:` (nunca `build:`), nenhuma porta publicada
+# (o Traefik do Dokploy entra pela rede isolada) e nenhum bind mount (volumes nomeados).
+#
+# Variáveis: aba Environment do serviço (o Dokploy grava o .env do diretório do Compose); nomes em
+# infra/dokploy/.env.publicacao.example. Cada serviço recebe somente a própria credencial.
+#
+# Certificado de proteção de dados: protecao-dados.pfx e protecao-dados.senha, gerados por
+# SSH em ../files/ (a pasta files do Compose; o .pfx é binário e o editor de File Mount do Dokploy é de
+# texto; publicacao.md). Eles chegam à API como `secrets:` em /run/secrets/, sem bind mount de
+# diretório. O certificado é próprio da empresa e NÃO entra na cópia do banco nem no repositório.
+#
+# Comandos pontuais (SSH, no diretório do Compose; docs/operacao/publicacao.md):
+#   VERSAO_IMAGEM=<tag> docker compose -p <appName> --env-file .env --profile migrations run --rm migrations \
+#     dotnet ef database update --no-build --configuration Release --project Platform.Infrastructure \
+#     --startup-project App.Api --context AcessoTenantDbContext -- --tenant-id <IdTenant> --environment-id <IdAmbiente>
+#   docker compose -p <appName> --env-file .env --profile operations run --rm operations <comando>
+#
+# Limpeza semanal (v2): Schedule Job do Dokploy do tipo Compose no serviço `agendador`, cron
+# `0 7 * * 1`, comando `dotnet /app/Platform.Operations.dll sessao limpar --id-tenant "$IdTenant"
+# --id-ambiente "$IdAmbiente"`. O Dokploy executa `docker exec` no container, que por isso fica ativo
+# e ocioso.
+services:
+  postgres:
+    image: ${REGISTRO_IMAGENS:?defina REGISTRO_IMAGENS}/bps-postgres:${VERSAO_IMAGEM:?defina VERSAO_IMAGEM}
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${SENHA_SUPERUSUARIO_POSTGRES:?defina SENHA_SUPERUSUARIO_POSTGRES}
+      PGDATA: /var/lib/postgresql/data/pgdata
+      BANCO_APP: ${BANCO_APP:?defina BANCO_APP}
+      SENHA_OWNER: ${SENHA_OWNER:?defina SENHA_OWNER}
+      SENHA_RUNTIME: ${SENHA_RUNTIME:?defina SENHA_RUNTIME}
+      LOGIN_OPERADOR_ACESSO: ${LOGIN_OPERADOR_ACESSO:?defina LOGIN_OPERADOR_ACESSO}
+      SENHA_OPERADOR_ACESSO: ${SENHA_OPERADOR_ACESSO:?defina SENHA_OPERADOR_ACESSO}
+      # v2: o init de instalação nova cria o grupo <BANCO_APP>_agendador e este login. Em banco
+      # já existente o init não roda: use bps-preparar-agendador.sh antes da migration v2.
+      LOGIN_AGENDADOR: ${LOGIN_AGENDADOR:?defina LOGIN_AGENDADOR}
+      SENHA_AGENDADOR: ${SENHA_AGENDADOR:?defina SENHA_AGENDADOR}
+    volumes:
+      - dados_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    image: ${REGISTRO_IMAGENS:?defina REGISTRO_IMAGENS}/bps-api:${VERSAO_IMAGEM:?defina VERSAO_IMAGEM}
+    restart: unless-stopped
+    mem_limit: 512m
+    # Sem `ports:`: o domínio (aba Domains do serviço api, porta 8080) é servido pelo Traefik do Dokploy.
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      CodigoAplicacao: ${CodigoAplicacao:?defina CodigoAplicacao}
+      IdAmbiente: ${IdAmbiente:?defina IdAmbiente}
+      IdTenant: ${IdTenant:?defina IdTenant}
+      NomeExibicaoTenant: ${NomeExibicaoTenant:?defina NomeExibicaoTenant}
+      EstadoTenant: ${EstadoTenant:?defina EstadoTenant}
+      StringsConexao__BancoApp: Host=postgres;Port=5432;Database=${BANCO_APP};Username=${BANCO_APP}_runtime;Password=${SENHA_RUNTIME}
+      # Endereços hml nunca são indexados.
+      Publicacao__NaoIndexar: "true"
+      # Sub-rede da rede isolada do Compose (Traefik + containers desta empresa). Vazio no primeiro
+      # deploy (limite de login global) até ser lida com `docker network inspect` e registrada.
+      CabecalhosEncaminhados__ProxiesConfiaveis: ${REDE_PROXY_CIDR:-}
+      # Opcionais: vazio equivale a ausente.
+      Sessao__InatividadeMinutos: ${Sessao__InatividadeMinutos:-}
+      Sessao__TetoAbsolutoMinutos: ${Sessao__TetoAbsolutoMinutos:-}
+      ProtecaoDados__DiretorioChaves: /var/lib/bps/chaves
+      ProtecaoDados__ArquivoCertificado: /run/secrets/certificado_protecao_dados
+      ProtecaoDados__ArquivoSenhaCertificado: /run/secrets/senha_certificado_protecao_dados
+    secrets:
+      - certificado_protecao_dados
+      - senha_certificado_protecao_dados
+    volumes:
+      - chaves_protecao_dados:/var/lib/bps/chaves
+
+  migrations:
+    profiles:
+      - migrations
+    image: ${REGISTRO_IMAGENS:?defina REGISTRO_IMAGENS}/bps-migrations:${VERSAO_IMAGEM:?defina VERSAO_IMAGEM}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Sem isto o dotnet ef assume Development (o nome aparece no log AplicacaoIniciada da factory).
+      ASPNETCORE_ENVIRONMENT: Production
+      CodigoAplicacao: ${CodigoAplicacao:?defina CodigoAplicacao}
+      IdAmbiente: ${IdAmbiente:?defina IdAmbiente}
+      IdTenant: ${IdTenant:?defina IdTenant}
+      NomeExibicaoTenant: ${NomeExibicaoTenant:?defina NomeExibicaoTenant}
+      EstadoTenant: ${EstadoTenant:?defina EstadoTenant}
+      StringsConexao__BancoApp: Host=postgres;Port=5432;Database=${BANCO_APP};Username=${BANCO_APP}_owner;Password=${SENHA_OWNER}
+      # true SOMENTE na primeira migration de banco vazio aprovado; depois false.
+      Migracoes__PermitirInicializarBancoVazio: ${Migracoes__PermitirInicializarBancoVazio:-false}
+
+  operations:
+    profiles:
+      - operations
+    image: ${REGISTRO_IMAGENS:?defina REGISTRO_IMAGENS}/bps-operations:${VERSAO_IMAGEM:?defina VERSAO_IMAGEM}
+    stdin_open: true
+    tty: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      CodigoAplicacao: ${CodigoAplicacao:?defina CodigoAplicacao}
+      IdAmbiente: ${IdAmbiente:?defina IdAmbiente}
+      IdTenant: ${IdTenant:?defina IdTenant}
+      NomeExibicaoTenant: ${NomeExibicaoTenant:?defina NomeExibicaoTenant}
+      EstadoTenant: ${EstadoTenant:?defina EstadoTenant}
+      StringsConexao__BancoApp: Host=postgres;Port=5432;Database=${BANCO_APP};Username=${LOGIN_OPERADOR_ACESSO};Password=${SENHA_OPERADOR_ACESSO}
+      OperacaoAcesso__LoginAutorizado: ${LOGIN_OPERADOR_ACESSO:?defina LOGIN_OPERADOR_ACESSO}
+      OperacaoAcesso__RetencaoSessoesDias: ${OperacaoAcesso__RetencaoSessoesDias:-}
+
+  # v2: só a conexão com o login do agendador e as variáveis do aviso; nenhuma credencial
+  # de operador humano. O papel vem do grupo PostgreSQL (<BANCO_APP>_agendador), que só executa
+  # `sessao limpar`. O ENTRYPOINT da imagem é o host operacional, então a espera ociosa substitui o
+  # entrypoint (com `command:` o `sleep` viraria argumento do host); `init` repassa o SIGTERM do stop.
+  agendador:
+    image: ${REGISTRO_IMAGENS:?defina REGISTRO_IMAGENS}/bps-operations:${VERSAO_IMAGEM:?defina VERSAO_IMAGEM}
+    restart: unless-stopped
+    mem_limit: 256m
+    init: true
+    entrypoint: ["sleep", "infinity"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      CodigoAplicacao: ${CodigoAplicacao:?defina CodigoAplicacao}
+      IdAmbiente: ${IdAmbiente:?defina IdAmbiente}
+      IdTenant: ${IdTenant:?defina IdTenant}
+      NomeExibicaoTenant: ${NomeExibicaoTenant:?defina NomeExibicaoTenant}
+      EstadoTenant: ${EstadoTenant:?defina EstadoTenant}
+      StringsConexao__BancoApp: Host=postgres;Port=5432;Database=${BANCO_APP};Username=${LOGIN_AGENDADOR};Password=${SENHA_AGENDADOR}
+      OperacaoAcesso__LoginAutorizado: ${LOGIN_AGENDADOR:?defina LOGIN_AGENDADOR}
+      OperacaoAcesso__RetencaoSessoesDias: ${OperacaoAcesso__RetencaoSessoesDias:-}
+      # Aviso de falha: os dois definidos ligam o aviso; vazio = desligado (diagnóstico no log).
+      AvisoFalha__TokenBotTelegram: ${AvisoFalha__TokenBotTelegram:-}
+      AvisoFalha__IdChatTelegram: ${AvisoFalha__IdChatTelegram:-}
+
+secrets:
+  certificado_protecao_dados:
+    file: ../files/protecao-dados.pfx
+  senha_certificado_protecao_dados:
+    file: ../files/protecao-dados.senha
+
+volumes:
+  dados_postgres:
+  chaves_protecao_dados:

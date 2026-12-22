@@ -1,0 +1,219 @@
+@import 'tailwindcss';
+
+/*
+ * Estilos da interface: só classes, nenhuma prop `style` (CSP `style-src 'self'`).
+ * Foco sempre visível e contraste AA.
+ *
+ * Tokens de cor: telas, kit e casca usam só os tokens semânticos (`bg-fundo`,
+ * `text-texto`...), nunca cores fixas do Tailwind (lint). Paleta E2 "papel claro e azul-tinta":
+ * claro em `:root`; escuro quando o sistema é escuro e a conta não escolheu "Claro", ou quando a
+ * conta escolheu "Escuro" (`data-tema`, aplicado por `session/aplicarTema.ts`). Sem script inline:
+ * o primeiro quadro vem só do CSS. Os dois blocos escuros têm os mesmos valores (o teste
+ * `paleta.test.ts` confere isso e os contrastes AA).
+ *
+ * Tokens fora da tabela de tokens, derivados dela: `superficie-hover` = `superficie-2`;
+ * `nav-hover` um passo além de `superficie-2`; `texto-nav` = `texto`; `link-hover` =
+ * `primaria-hover`; `perigo-texto` = `perigo`; `inverso` = `texto` e `texto-inverso` =
+ * `texto-sobre-primaria`; `desabilitado` = `texto-suave` (desabilitado é `texto-suave` sobre `superficie-2`,
+ * sem opacidade).
+ */
+:root {
+    color-scheme: light dark;
+    --cor-fundo: #f4f5f3;
+    --cor-superficie: #ffffff;
+    --cor-superficie-2: #eef0ed;
+    --cor-superficie-hover: #eef0ed;
+    --cor-nav-hover: #e3e6e1;
+    --cor-texto: #1b1f24;
+    --cor-texto-nav: #1b1f24;
+    --cor-texto-suave: #50565e;
+    --cor-borda: #dfe2de;
+    --cor-borda-campo: #868a86;
+    --cor-desabilitado: #50565e;
+    --cor-primaria: #24497a;
+    --cor-primaria-hover: #1b3961;
+    --cor-texto-sobre-primaria: #ffffff;
+    --cor-link: #24497a;
+    --cor-link-hover: #1b3961;
+    --cor-foco: #24497a;
+    --cor-nav-ativo: #e4ebf4;
+    --cor-nav-ativo-texto: #1b3961;
+    --cor-inverso: #1b1f24;
+    --cor-texto-inverso: #ffffff;
+    --cor-sobreposicao: #1b1f24;
+    --cor-perigo-fundo: #fbefec;
+    --cor-perigo-borda: #efc2b8;
+    --cor-perigo: #9a2f1f;
+    --cor-perigo-texto: #9a2f1f;
+    --cor-sucesso-fundo: #eef4ee;
+    --cor-sucesso-borda: #c2d8c5;
+    --cor-sucesso: #2e5e3a;
+    --cor-aviso-fundo: #faf3e3;
+    --cor-aviso-borda: #e8d3a0;
+    --cor-aviso: #7a5512;
+    --cor-info-fundo: #ebf0f7;
+    --cor-info-borda: #c3d1e3;
+    --cor-info: #24497a;
+}
+
+:root[data-tema='claro'] {
+    color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-tema='claro']) {
+        --cor-fundo: #121519;
+        --cor-superficie: #191d22;
+        --cor-superficie-2: #21262d;
+        --cor-superficie-hover: #21262d;
+        --cor-nav-hover: #2a3038;
+        --cor-texto: #e7e9ea;
+        --cor-texto-nav: #e7e9ea;
+        --cor-texto-suave: #a1a6ab;
+        --cor-borda: #2c323a;
+        --cor-borda-campo: #717881;
+        --cor-desabilitado: #a1a6ab;
+        --cor-primaria: #a3bfe6;
+        --cor-primaria-hover: #c3d6f0;
+        --cor-texto-sobre-primaria: #121519;
+        --cor-link: #a3bfe6;
+        --cor-link-hover: #c3d6f0;
+        --cor-foco: #a3bfe6;
+        --cor-nav-ativo: #1f3150;
+        --cor-nav-ativo-texto: #d8e4f5;
+        --cor-inverso: #e7e9ea;
+        --cor-texto-inverso: #121519;
+        --cor-sobreposicao: #05070a;
+        --cor-perigo-fundo: #2b1714;
+        --cor-perigo-borda: #5e2a20;
+        --cor-perigo: #f0b9ad;
+        --cor-perigo-texto: #f0b9ad;
+        --cor-sucesso-fundo: #15241a;
+        --cor-sucesso-borda: #2e4f36;
+        --cor-sucesso: #acd2b3;
+        --cor-aviso-fundo: #2a2213;
+        --cor-aviso-borda: #5c4a1e;
+        --cor-aviso: #e6cd92;
+        --cor-info-fundo: #162236;
+        --cor-info-borda: #2e4566;
+        --cor-info: #bcd0e8;
+    }
+}
+
+:root[data-tema='escuro'] {
+    color-scheme: dark;
+    --cor-fundo: #121519;
+    --cor-superficie: #191d22;
+    --cor-superficie-2: #21262d;
+    --cor-superficie-hover: #21262d;
+    --cor-nav-hover: #2a3038;
+    --cor-texto: #e7e9ea;
+    --cor-texto-nav: #e7e9ea;
+    --cor-texto-suave: #a1a6ab;
+    --cor-borda: #2c323a;
+    --cor-borda-campo: #717881;
+    --cor-desabilitado: #a1a6ab;
+    --cor-primaria: #a3bfe6;
+    --cor-primaria-hover: #c3d6f0;
+    --cor-texto-sobre-primaria: #121519;
+    --cor-link: #a3bfe6;
+    --cor-link-hover: #c3d6f0;
+    --cor-foco: #a3bfe6;
+    --cor-nav-ativo: #1f3150;
+    --cor-nav-ativo-texto: #d8e4f5;
+    --cor-inverso: #e7e9ea;
+    --cor-texto-inverso: #121519;
+    --cor-sobreposicao: #05070a;
+    --cor-perigo-fundo: #2b1714;
+    --cor-perigo-borda: #5e2a20;
+    --cor-perigo: #f0b9ad;
+    --cor-perigo-texto: #f0b9ad;
+    --cor-sucesso-fundo: #15241a;
+    --cor-sucesso-borda: #2e4f36;
+    --cor-sucesso: #acd2b3;
+    --cor-aviso-fundo: #2a2213;
+    --cor-aviso-borda: #5c4a1e;
+    --cor-aviso: #e6cd92;
+    --cor-info-fundo: #162236;
+    --cor-info-borda: #2e4566;
+    --cor-info: #bcd0e8;
+}
+
+/* Tokens como cores do Tailwind (`bg-fundo`, `text-texto`, `border-borda`...). */
+@theme inline {
+    --color-fundo: var(--cor-fundo);
+    --color-superficie: var(--cor-superficie);
+    --color-superficie-2: var(--cor-superficie-2);
+    --color-superficie-hover: var(--cor-superficie-hover);
+    --color-nav-hover: var(--cor-nav-hover);
+    --color-texto: var(--cor-texto);
+    --color-texto-nav: var(--cor-texto-nav);
+    --color-texto-suave: var(--cor-texto-suave);
+    --color-borda: var(--cor-borda);
+    --color-borda-campo: var(--cor-borda-campo);
+    --color-desabilitado: var(--cor-desabilitado);
+    --color-primaria: var(--cor-primaria);
+    --color-primaria-hover: var(--cor-primaria-hover);
+    --color-texto-sobre-primaria: var(--cor-texto-sobre-primaria);
+    --color-link: var(--cor-link);
+    --color-link-hover: var(--cor-link-hover);
+    --color-foco: var(--cor-foco);
+    --color-nav-ativo: var(--cor-nav-ativo);
+    --color-nav-ativo-texto: var(--cor-nav-ativo-texto);
+    --color-inverso: var(--cor-inverso);
+    --color-texto-inverso: var(--cor-texto-inverso);
+    --color-sobreposicao: var(--cor-sobreposicao);
+    --color-perigo-fundo: var(--cor-perigo-fundo);
+    --color-perigo-borda: var(--cor-perigo-borda);
+    --color-perigo: var(--cor-perigo);
+    --color-perigo-texto: var(--cor-perigo-texto);
+    --color-sucesso-fundo: var(--cor-sucesso-fundo);
+    --color-sucesso-borda: var(--cor-sucesso-borda);
+    --color-sucesso: var(--cor-sucesso);
+    --color-aviso-fundo: var(--cor-aviso-fundo);
+    --color-aviso-borda: var(--cor-aviso-borda);
+    --color-aviso: var(--cor-aviso);
+    --color-info-fundo: var(--cor-info-fundo);
+    --color-info-borda: var(--cor-info-borda);
+    --color-info: var(--cor-info);
+}
+
+@layer base {
+    html {
+        @apply bg-fundo text-texto antialiased;
+    }
+
+    :focus-visible {
+        @apply outline-2 outline-offset-2 outline-foco;
+    }
+}
+
+@layer components {
+    .campo {
+        @apply min-h-11 rounded border border-borda-campo bg-superficie px-3 py-2 text-texto;
+    }
+
+    .botao-primario {
+        @apply inline-flex min-h-11 items-center justify-center rounded bg-primaria px-4 py-2 font-medium text-texto-sobre-primaria hover:bg-primaria-hover disabled:cursor-not-allowed disabled:bg-superficie-2 disabled:text-desabilitado;
+    }
+
+    .botao-secundario {
+        @apply inline-flex min-h-11 items-center justify-center rounded border border-borda-campo bg-superficie px-4 py-2 font-medium text-texto hover:bg-superficie-hover disabled:cursor-not-allowed disabled:bg-superficie-2 disabled:text-desabilitado;
+    }
+
+    .botao-claro {
+        @apply inline-flex min-h-11 items-center justify-center rounded bg-superficie px-4 py-2 font-medium text-texto hover:bg-superficie-hover;
+    }
+
+    .botao-icone {
+        @apply inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded px-2 text-texto hover:bg-superficie-hover;
+    }
+
+    .link-navegacao {
+        @apply flex min-h-11 items-center gap-3 rounded px-3 py-2 text-texto hover:bg-nav-hover aria-[current=page]:bg-nav-ativo aria-[current=page]:font-semibold aria-[current=page]:text-nav-ativo-texto;
+    }
+
+    .link {
+        @apply text-link underline hover:text-link-hover;
+    }
+}

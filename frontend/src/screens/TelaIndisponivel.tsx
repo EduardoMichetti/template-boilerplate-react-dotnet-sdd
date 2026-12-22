@@ -1,0 +1,37 @@
+import { ReferenciaCopiavel } from '../components/ReferenciaCopiavel';
+import { TituloTela } from '../components/TituloTela';
+import { Botao } from '../components/ui/Botao';
+
+interface PropriedadesTelaIndisponivel {
+    traceId?: string | undefined;
+    /** Falha ao carregar arquivo da interface numa navegação que já era recarga: "Recarregar". */
+    recarregar: boolean;
+    aoTentarNovamente: () => void;
+    aoRecarregar: () => void;
+}
+
+/**
+ * Serviço indisponível, fora da casca: referência copiável quando a API a devolveu e
+ * ação manual — "Tentar novamente" refaz a carga uma vez por clique, sem repetição automática.
+ */
+export function TelaIndisponivel({
+    traceId,
+    recarregar,
+    aoTentarNovamente,
+    aoRecarregar,
+}: PropriedadesTelaIndisponivel) {
+    return (
+        <section className="mx-auto flex w-full max-w-md flex-col gap-4">
+            <TituloTela>Serviço indisponível</TituloTela>
+            <p>Não foi possível carregar a aplicação agora.</p>
+            {traceId !== undefined && <ReferenciaCopiavel traceId={traceId} />}
+            <div>
+                {recarregar ? (
+                    <Botao onClick={aoRecarregar}>Recarregar</Botao>
+                ) : (
+                    <Botao onClick={aoTentarNovamente}>Tentar novamente</Botao>
+                )}
+            </div>
+        </section>
+    );
+}

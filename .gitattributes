@@ -1,0 +1,13 @@
+* text=auto
+*.cs text eol=lf
+*.csproj text eol=lf
+*.props text eol=lf
+*.slnx text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+.editorconfig text eol=lf
+*.sh text eol=lf
+Dockerfile* text eol=lf
+# Gerado e comparado byte a byte pelo tipos:verificar: LF também na cópia de trabalho.
+frontend/src/api/contrato.gen.ts text eol=lf

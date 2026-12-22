@@ -1,0 +1,218 @@
+name: Backend CI
+
+on:
+  # Em main, roda chamado por publicacao-imagens.yml, que só publica imagens depois dele.
+  workflow_call:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'backend/**'
+      - 'infra/**'
+      - '.github/workflows/backend-ci.yml'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - '.editorconfig'
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build, Format, Test & Audit
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore local tools
+        run: dotnet tool restore
+
+      - name: Restore dependencies in locked mode
+        run: dotnet restore backend/Boilerplate.slnx --locked-mode
+
+      - name: Build solution
+        run: dotnet build backend/Boilerplate.slnx --no-restore
+
+      - name: Verify code formatting
+        run: dotnet format backend/Boilerplate.slnx --verify-no-changes --no-restore
+
+      # Inclui App.Api, Platform.Operations e as três suítes (todas listadas na solution).
+      - name: Run tests with Testcontainers
+        run: dotnet test --solution backend/Boilerplate.slnx --no-restore --minimum-expected-tests 1
+
+      # Distribuição dos módulos e restauração: as quatro imagens construídas neste job.
+      - name: Build Docker images (api, operations, migrations, postgres)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -f infra/docker/Dockerfile.api -t bps-api:ci .
+          docker build -f infra/docker/Dockerfile.operations -t bps-operations:ci .
+          docker build -f infra/docker/Dockerfile.migrations -t bps-migrations:ci .
+          docker build -f infra/docker/Dockerfile.postgres -t bps-postgres:ci .
+
+      # Zero referência ao módulo sintético (backend/tests/Modules) em backend/src/**, na saída de
+      # dotnet publish de App.Api e Platform.Operations e nas imagens; inconclusivo nunca aprova.
+      - name: Verify module distribution
+        shell: bash
+        run: infra/scripts/verificar-sc004.sh bps-api:ci bps-operations:ci
+
+      # Cópia com o comando do Dokploy, restauração no banco de preparo, recusa do alvo
+      # errado, promoção, privilégios iguais aos de um banco recém-migrado e API pronta.
+      - name: Verify restore with target validation
+        shell: bash
+        run: infra/scripts/verificar-restauracao.sh bps-postgres:ci bps-migrations:ci bps-operations:ci bps-api:ci
+
+      # Valida o Compose com valores fictícios gerados nesta execução (nunca versionados).
+      # O exemplo versionado sozinho DEVE falhar: não contém segredo utilizável.
+      - name: Validate Docker Compose configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          ENV_CI="$RUNNER_TEMP/compose-ci.env"
+          gerar() { openssl rand -hex 24; }
+          umask 077
+          {
+            echo "CodigoAplicacao=boilerplate-ci"
+            echo "IdAmbiente=$(cat /proc/sys/kernel/random/uuid)"
+            echo "IdTenant=$(cat /proc/sys/kernel/random/uuid)"
+            echo "NomeExibicaoTenant=Instalacao CI"
+            echo "EstadoTenant=Inativo"
+            echo "PORTA_API=18080"
+            echo "BANCO_APP=appdb_ci"
+            echo "SENHA_SUPERUSUARIO_POSTGRES=$(gerar)"
+            echo "SENHA_OWNER=$(gerar)"
+            echo "SENHA_RUNTIME=$(gerar)"
+            echo "LOGIN_OPERADOR_ACESSO=appdb_ci_op_ci"
+            echo "SENHA_OPERADOR_ACESSO=$(gerar)"
+            echo "LOGIN_AGENDADOR=appdb_ci_agendador_1"
+            echo "SENHA_AGENDADOR=$(gerar)"
+            echo "PORTA_POSTGRES_DEPURACAO=15432"
+          } > "$ENV_CI"
+          docker compose -f infra/compose.yaml --env-file "$ENV_CI" --profile migrations --profile operations config --quiet
+          docker compose -f infra/compose.yaml -f infra/compose.depuracao.yaml --env-file "$ENV_CI" config --quiet
+          if docker compose -f infra/compose.yaml --env-file infra/.env.example config --quiet 2>/dev/null; then
+            echo "::error::infra/.env.example sozinho não deveria produzir configuração válida."
+            exit 1
+          fi
+          rm -f "$ENV_CI"
+          echo "Compose validado (A com perfis migrations/operations e override de depuração)."
+
+      # O Compose de publicação só usa image:, não publica portas e não tem bind mount
+      # (o certificado chega por secrets: de File Mounts do Dokploy). Env sintético desta execução;
+      # o exemplo versionado sozinho DEVE falhar. Inconclusivo nunca aprova.
+      # v2: o agendador fica ativo (sem profile) e recebe só a própria credencial e o
+      # aviso; nenhum outro serviço recebe a credencial do agendador nem o aviso; a api não recebe a
+      # credencial de owner nem de operador. Conferido pelos valores sintéticos desta execução.
+      - name: Validate publication Compose
+        shell: bash
+        run: |
+          set -euo pipefail
+          ENV_PUB="$RUNNER_TEMP/compose-publicacao-ci.env"
+          gerar() { openssl rand -hex 24; }
+          umask 077
+          SENHA_OWNER_CI="$(gerar)"
+          SENHA_OPERADOR_CI="$(gerar)"
+          SENHA_AGENDADOR_CI="$(gerar)"
+          TOKEN_AVISO_CI="$(gerar)"
+          {
+            echo "REGISTRO_IMAGENS=ghcr.io/exemplo"
+            echo "VERSAO_IMAGEM=sha-0123456789ab"
+            echo "CodigoAplicacao=boilerplate-ci"
+            echo "IdAmbiente=$(cat /proc/sys/kernel/random/uuid)"
+            echo "IdTenant=$(cat /proc/sys/kernel/random/uuid)"
+            echo "NomeExibicaoTenant=Instalacao CI"
+            echo "EstadoTenant=Inativo"
+            echo "BANCO_APP=appdb_ci"
+            echo "SENHA_SUPERUSUARIO_POSTGRES=$(gerar)"
+            echo "SENHA_OWNER=$SENHA_OWNER_CI"
+            echo "SENHA_RUNTIME=$(gerar)"
+            echo "LOGIN_OPERADOR_ACESSO=appdb_ci_op_ci"
+            echo "SENHA_OPERADOR_ACESSO=$SENHA_OPERADOR_CI"
+            echo "LOGIN_AGENDADOR=appdb_ci_agendador_1"
+            echo "SENHA_AGENDADOR=$SENHA_AGENDADOR_CI"
+            echo "AvisoFalha__TokenBotTelegram=$TOKEN_AVISO_CI"
+            echo "AvisoFalha__IdChatTelegram=-1001234567890"
+            echo "REDE_PROXY_CIDR=10.0.12.0/24"
+          } > "$ENV_PUB"
+          CONFIG="$(docker compose -f infra/dokploy/compose.publicacao.yaml --env-file "$ENV_PUB" \
+            --profile migrations --profile operations config --format json)"
+          SEM_PERFIS="$(docker compose -f infra/dokploy/compose.publicacao.yaml --env-file "$ENV_PUB" config --services | sort | tr '\n' ' ')"
+          rm -f "$ENV_PUB"
+          echo "$CONFIG" | jq -e '(.services | keys) == ["agendador", "api", "migrations", "operations", "postgres"]' > /dev/null \
+            || { echo "::error::Compose de publicação inconclusivo: esperados postgres, api, migrations, operations e agendador."; exit 1; }
+          [ "$SEM_PERFIS" = "agendador api postgres " ] \
+            || { echo "::error::Sem perfis, esperados só agendador, api e postgres (obtido: $SEM_PERFIS)."; exit 1; }
+          CREDENCIAIS="$(echo "$CONFIG" | jq -r \
+            --arg owner "$SENHA_OWNER_CI" --arg operador "$SENHA_OPERADOR_CI" \
+            --arg agendador "$SENHA_AGENDADOR_CI" --arg token "$TOKEN_AVISO_CI" '
+            def valores($s): [.services[$s].environment // {} | to_entries[] | .value // ""] | join("\n");
+            def contem($s; $v): valores($s) | contains($v);
+            def chaves($s): [.services[$s].environment // {} | keys[]];
+            (if contem("agendador"; $operador) or contem("agendador"; "appdb_ci_op_ci") then "agendador: credencial do operador" else empty end),
+            (if contem("agendador"; $owner) then "agendador: credencial do owner" else empty end),
+            (if (.services.agendador.environment.StringsConexao__BancoApp // "") | contains("Username=appdb_ci_agendador_1;") | not then "agendador: conexão sem o login do agendador" else empty end),
+            (if .services.agendador.environment.OperacaoAcesso__LoginAutorizado != "appdb_ci_agendador_1" then "agendador: LoginAutorizado diferente do login do agendador" else empty end),
+            (if contem("agendador"; $token) | not then "agendador: sem o token do aviso" else empty end),
+            (if (.services.agendador.entrypoint // []) != ["sleep", "infinity"] then "agendador: entrypoint diferente de sleep infinity" else empty end),
+            (if .services.agendador.restart != "unless-stopped" then "agendador: restart diferente de unless-stopped" else empty end),
+            ((["api", "migrations", "operations"][]) as $s |
+              (if contem($s; $agendador) or contem($s; "appdb_ci_agendador_1") then "\($s): credencial do agendador" else empty end),
+              (if contem($s; $token) or (chaves($s) | any(startswith("AvisoFalha"))) then "\($s): variáveis do aviso" else empty end)),
+            (if contem("api"; $owner) or contem("api"; $operador) then "api: credencial de owner ou operador" else empty end)')"
+          if [ -n "$CREDENCIAIS" ]; then
+            echo "::error::Compose de publicação distribui credenciais fora do serviço dono:"
+            echo "$CREDENCIAIS"
+            exit 1
+          fi
+          VIOLACOES="$(echo "$CONFIG" | jq -r '
+            .services | to_entries[] | .key as $s | .value |
+            (if has("build") then "\($s): build" else empty end),
+            (if ((.ports // []) | length) > 0 then "\($s): ports" else empty end),
+            (if (.image // "") == "" then "\($s): sem image" else empty end),
+            ((.volumes // [])[] | select(.type == "bind") | "\($s): bind mount \(.target)")')"
+          if [ -n "$VIOLACOES" ]; then
+            echo "::error::Compose de publicação viola as regras de publicação:"
+            echo "$VIOLACOES"
+            exit 1
+          fi
+          if docker compose -f infra/dokploy/compose.publicacao.yaml --env-file infra/dokploy/.env.publicacao.example config --quiet 2>/dev/null; then
+            echo "::error::infra/dokploy/.env.publicacao.example sozinho não deveria produzir configuração válida."
+            exit 1
+          fi
+          echo "Compose de publicação validado (só image:, sem ports:, sem bind mount; credenciais e aviso só nos serviços donos)."
+
+      - name: NuGet Vulnerability Audit
+        shell: bash
+        run: |
+          echo "Executando auditoria de pacotes NuGet vulneráveis..."
+          # SDK 10: a solução vai em --project (o argumento posicional é rejeitado).
+          REPORT=$(dotnet package list --project backend/Boilerplate.slnx --vulnerable --include-transitive --format json)
+          echo "$REPORT"
+
+          # Scan inconclusivo nunca aprova: exige JSON válido com a lista de projetos.
+          if ! echo "$REPORT" | jq -e '.projects | length > 0' > /dev/null; then
+            echo "::error::Relatório de vulnerabilidades ausente ou inválido; auditoria inconclusiva."
+            exit 1
+          fi
+
+          # Bloqueia se contiver achados com severidade High ou Critical
+          CRITICAL_COUNT=$(echo "$REPORT" | grep -iE '"severity":\s*"(Critical|High)"' | wc -l || true)
+          if [ "$CRITICAL_COUNT" -gt 0 ]; then
+            echo "::error::Foram encontradas $CRITICAL_COUNT vulnerabilidades de severidade Alta ou Crítica nas dependências NuGet."
+            exit 1
+          fi
+          echo "Nenhuma vulnerabilidade Alta ou Crítica encontrada nas dependências."
+
+      - name: Run Gitleaks secret detection
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

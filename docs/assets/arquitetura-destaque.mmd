@@ -1,0 +1,38 @@
+%% Fonte da imagem de destaque do README (docs/assets/arquitetura-destaque.svg).
+%% Alterar este arquivo e o .svg no mesmo conjunto de alterações; o comando de
+%% regeneração está em docs/arquitetura.md, seção "Regenerar a imagem de destaque".
+%% Nomes de serviço iguais aos de infra/compose.yaml e infra/dokploy/compose.publicacao.yaml.
+flowchart LR
+    pessoasA["Pessoas da empresa A"]
+    pessoasB["Pessoas da empresa B"]
+    dns["DNS e HTTPS<br/>um domínio por empresa"]
+
+    subgraph servidor["Servidor com painel de publicação (Dokploy)"]
+        direction TB
+        subgraph instB["Instalação da empresa B · projeto Docker Compose"]
+            direction LR
+            apiB["api<br/>fundação + módulos<br/>e interface web"]
+            bancoB[("postgres B<br/>marcador IdTenant")]
+            apiB --> bancoB
+        end
+        subgraph instA["Instalação da empresa A · projeto Docker Compose"]
+            direction LR
+            apiA["api<br/>fundação + módulos<br/>e interface web"]
+            bancoA[("postgres A<br/>marcador IdTenant")]
+            apiA --> bancoA
+        end
+    end
+
+    ci["CI<br/>build, testes,<br/>E2E + axe, segredos"]
+    registro["Registro de imagens Docker"]
+    copias["Armazenamento de cópias<br/>uma área por empresa"]
+    aviso["Aviso de falhas"]
+
+    pessoasA --> dns
+    pessoasB --> dns
+    dns --> apiA
+    dns --> apiB
+    ci -- "publica se verde" --> registro
+    registro -. "mesma imagem,<br/>versão por empresa" .-> servidor
+    servidor -. "cópias" .-> copias
+    servidor -. "falhas" .-> aviso
