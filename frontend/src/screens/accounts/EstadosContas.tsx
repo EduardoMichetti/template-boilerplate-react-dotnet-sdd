@@ -37,8 +37,7 @@ export function ContaNaoEncontrada() {
 }
 
 /**
- * Erro de leitura com a mensagem da categoria, a referência copiável e "Tentar de novo" manual
- *.
+ * Erro de leitura com a mensagem da categoria, a referência copiável e "Tentar de novo" manual.
  */
 export function ErroLeitura({
     erro,

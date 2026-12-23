@@ -196,8 +196,7 @@ public sealed class ConfiguracaoUsuarioAplicacao : IEntityTypeConfiguration<Usua
 }
 
 /// <summary>
-/// Mapeamento das tabelas auxiliares do Identity, mantidas vazias e sem uso
-///.
+/// Mapeamento das tabelas auxiliares do Identity, mantidas vazias e sem uso.
 /// </summary>
 public static class ConfiguracaoTabelasAuxiliaresIdentity
 {

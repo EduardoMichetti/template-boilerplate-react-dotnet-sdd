@@ -6,6 +6,7 @@ repositório modelo.
 
 - [Antes de começar](#antes-de-começar)
 - [Roteiro](#roteiro)
+- [Atualizar o modelo público](#atualizar-o-modelo-público)
 - [Checklist P01–P14](#checklist-p01p14)
 - [Anexo: verificador de links](#anexo-verificador-de-links)
 
@@ -46,21 +47,77 @@ repositório modelo.
    ```powershell
    git -C <dir-copia> init -b main
    git -C <dir-copia> add -A
+   # O tar do Windows não preserva o bit de executável: reaplicar a partir do original.
+   $executaveis = git -C <repo-original> ls-files -s | Where-Object { $_ -match '^100755 ' } |
+     ForEach-Object { ($_ -split "`t", 2)[1] }
+   if ($executaveis) { git -C <dir-copia> update-index --chmod=+x -- @executaveis }
    git -C <dir-copia> commit -m "chore: importação inicial"
    ```
 
+   Sem o bit de executável, os scripts de `infra/` falham no CI com `Permission denied`.
 5. **Aplicar a checklist** (P01–P14, abaixo) na cópia e anotar o resultado de cada item.
 6. **Manual do mantenedor, no GitHub:**
-   1. criar o repositório público vazio;
-   2. enviar a `main` da cópia;
-   3. marcar como repositório modelo (Settings → Template repository);
-   4. ativar o **Private vulnerability reporting** (Settings → Code security): sem isso, o canal
-      descrito em [SECURITY.md](../SECURITY.md) não funciona;
-   5. conferir os CIs do primeiro push;
-   6. tornar o repositório atual privado.
+   1. criar o repositório público vazio, sem README, `.gitignore` nem licença;
+   2. criar a variável de repositório `DESATIVAR_PUBLICACAO_IMAGENS` = `true` (Settings → Secrets
+      and variables → Actions → Variables) **antes** do primeiro push: o modelo público só valida o
+      código e não publica imagens; ele **não** recebe acesso de escrita aos pacotes do dono;
+   3. enviar a `main` da cópia;
+   4. marcar como repositório modelo (Settings → Template repository);
+   5. em Settings → Advanced Security: ativar o **Private vulnerability reporting** (sem isso, o
+      canal descrito em [SECURITY.md](../SECURITY.md) não funciona), Dependency graph, Automatic
+      dependency submission, Dependabot alerts, Secret Protection e Push protection; deixar
+      **desligadas** as Dependabot security updates (o público espelha o original: a correção entra
+      no original e chega pela próxima atualização) e o CodeQL (passo 7);
+   6. proteger a `main` com um ruleset ativo, sem bypass (Settings → Rules → Rulesets): bloquear
+      exclusão e force push e exigir pull request, com zero aprovações. **Não** exigir status
+      checks: os CIs têm filtro de caminhos, e um pull request só de documentação ficaria travado
+      esperando um check que nunca roda;
+   7. restringir o Actions (Settings → Actions → General): permitir só ações do dono, as criadas
+      pelo GitHub e `gitleaks/gitleaks-action@*`; exigir ações fixadas por SHA; exigir aprovação
+      para workflows de pull requests de todos os contribuidores externos; permissões padrão do
+      workflow só de leitura; não deixar o Actions criar nem aprovar pull requests;
+   8. fechar a interação de terceiros (Settings → General): sem colaboradores; Issues, Wiki,
+      Discussions e Projects desligados; pull requests criados só por colaboradores; comentários em
+      commits desligados; apagar automaticamente a branch depois do merge;
+   9. conferir os CIs do primeiro push (o job `Imagens (GHCR)` aparece como ignorado);
+   10. tornar o repositório atual privado e deixar o acesso de Actions dos pacotes só para ele.
 7. **Opcional, depois de publicado.** A decisão de manter CodeQL e Dependency Review fora vale
    enquanto o repositório for privado sem GitHub Advanced Security. No repositório público essa
    condição deixa de valer; ativá-los exige decisão registrada e pull request próprio.
+
+## Atualizar o modelo público
+
+O desenvolvimento continua no repositório original. Cada atualização entra no modelo público como
+**um commit novo, por pull request**, com os CIs como gate: a `main` do público bloqueia force push
+e exclusão (passo 6.6), então o histórico já publicado nunca é reescrito.
+
+1. **Pré-condição.** A mesma do passo 1 do roteiro, no repositório original.
+2. **Clonar o público e abrir a branch** numa pasta nova (`<dir-atualizacao>`), fora do original:
+
+   ```powershell
+   git clone https://github.com/<dono>/<repo-publico>.git <dir-atualizacao>
+   git -C <dir-atualizacao> switch -c atualizacao/<aaaa-mm-dd>
+   ```
+
+3. **Substituir o conteúdo** pelo da `main` do original, mantendo o `.gitleaksignore` do público
+   (os fingerprints do original apontam para commits que não existem lá):
+
+   ```powershell
+   git -C <dir-atualizacao> rm -r -q .
+   git -C <repo-original> archive --format=tar -o <pasta-temporária>/copia.tar HEAD
+   tar -xf <pasta-temporária>/copia.tar -C <dir-atualizacao>
+   Remove-Item <pasta-temporária>/copia.tar
+   git -C <dir-atualizacao> checkout HEAD -- .gitleaksignore
+   git -C <dir-atualizacao> add -A
+   ```
+
+4. **Bit de executável e commit**, como no passo 4 do roteiro (trocando `<dir-copia>` por
+   `<dir-atualizacao>`), com a mensagem `chore: atualização a partir de <commit curto do original>`.
+5. **Checklist P01–P14** em `<dir-atualizacao>`. No P12, o esperado passa a ser um commit à frente da
+   `main` do público (`git -C <dir-atualizacao> log --oneline origin/main..HEAD`).
+6. **Pull request no público.** Enviar a branch (`git -C <dir-atualizacao> push -u origin HEAD`),
+   abrir o pull request, esperar `Backend CI` e `Frontend CI` verdes e mesclar. Se a atualização
+   só mexer em documentação, os CIs não rodam (filtro de caminhos) e nada fica pendente.
 
 ## Checklist P01–P14
 
@@ -183,9 +240,15 @@ $copia = Get-ChildItem -Recurse -File -Force |
 Pop-Location
 Compare-Object $original $copia
 $copia | Where-Object { $_ -match '(^|/)(\.env[^/]*\.local|keyrings|TestResults|node_modules|dist)(/|$)|\.pfx$' }
+# Permissões (modo do Git) de cada arquivo, já com o commit da cópia feito.
+function Get-Modos([string] $Pasta) {
+  git -C $Pasta ls-files -s | ForEach-Object { '{0} {1}' -f ($_ -split ' ', 2)[0], ($_ -split "`t", 2)[1] } | Sort-Object
+}
+Compare-Object (Get-Modos <repo-original>) (Get-Modos <dir-copia>)
 ```
 
-**Esperado:** `Compare-Object` sem saída (listas iguais) e nenhum arquivo na última linha.
+**Esperado:** os dois `Compare-Object` sem saída (mesmos arquivos e mesmas permissões, inclusive o bit
+de executável dos scripts) e nenhum arquivo na linha do meio.
 
 ### P07 — Links internos
 

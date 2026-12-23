@@ -41,7 +41,10 @@ jobs:
     name: Imagens (GHCR)
     needs: [ backend, frontend ]
     # Só commits da main viram versão publicável (workflow_dispatch de outra ref não publica).
-    if: github.ref == 'refs/heads/main'
+    # A variável de repositório DESATIVAR_PUBLICACAO_IMAGENS=true desliga a publicação num repositório
+    # que só valida o código (o modelo público): ele não recebe acesso de escrita aos pacotes do dono.
+    # Sem a variável, como em toda cópia nova do modelo, publica no GHCR do próprio dono.
+    if: github.ref == 'refs/heads/main' && vars.DESATIVAR_PUBLICACAO_IMAGENS != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -51,6 +54,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # O token não fica no .git/config enquanto docker build roda código do repositório.
+          persist-credentials: false
 
       - name: Tag e registro
         shell: bash
